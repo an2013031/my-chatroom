@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>IG 感好友聊天室</title>
+<style>
+  :root{--bg:#0b0d12;--panel:#141821;--panel2:#1c2230;--border:rgba(255,255,255,.09);--text:#f3f4f6;--muted:#9ca3af;--accent:#3b82f6;--grad:linear-gradient(135deg,#f59e0b,#ec4899,#6366f1)}
+  *{box-sizing:border-box}
+  body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif}
+  .auth{margin:auto;width:min(92vw,380px);background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px}
+  .brand{font-size:1.3rem;font-weight:800;text-align:center}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:4px;border-radius:12px}
+  .tabs button{border:0;background:0;color:var(--muted);padding:8px;border-radius:9px;font-weight:700;cursor:pointer}
+  .tabs button.active{background:var(--panel2);color:var(--text)}
+  input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);outline:0}
+  .btn{width:100%;padding:11px 14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+  .btn.sec{background:var(--panel2);border:1px solid var(--border)}
+  .err{color:#f87171;font-size:.85rem;min-height:18px}
+  #app{display:none;flex-direction:column;height:100dvh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
+  .pill{font-size:.78rem;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--muted)}
+  .view{flex:1;overflow-y:auto;display:none;flex-direction:column}
+  .view.active{display:flex}
+  .add{display:flex;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .add input{text-transform:uppercase;letter-spacing:2px;font-weight:700}
+  .add button{width:auto;padding:0 16px}
+  .friend{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+  .ring{width:44px;height:44px;border-radius:50%;padding:2px;background:var(--grad);display:flex;align-items:center;justify-content:center}
+  .ring span{width:100%;height:100%;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:1.25rem}
+  .msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .row{display:flex;align-items:flex-end;gap:8px;max-width:82%}
+  .row.self{align-self:flex-end;flex-direction:row-reverse}
+  .row.other{align-self:flex-start}
+  .av{width:30px;height:30px;border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .bubble{padding:9px 13px;border-radius:18px;background:var(--panel2);border:1px solid var(--border);white-space:pre-wrap;word-break:break-word}
+  .row.self .bubble{background:var(--accent);border:0}
+  .meta{font-size:.7rem;color:var(--muted);margin-top:3px}
+  .cform{display:flex;gap:8px;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
+  .cform button{width:auto;padding:0 16px}
+  .prof{padding:20px 16px;display:flex;flex-direction:column;gap:14px;max-width:460px;width:100%;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;align-items:center;justify-content:space-between}
+  .code{font-size:1.5rem;font-weight:900;letter-spacing:5px;color:#93c5fd}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .avbtn{padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--panel);font-size:1.4rem;cursor:pointer}
+  .avbtn.active{border-color:var(--accent);background:var(--panel2)}
+  nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--border)}
+  nav button{border:0;background:0;color:var(--muted);padding:12px 6px;font-weight:700;cursor:pointer}
+  nav button.active{color:var(--text);border-top:2px solid var(--accent)}
+</style>
+</head>
+<body>
+<div id="auth" class="auth">
+  <div class="brand">✨ IG 感好友聊天室</div>
+  <div class="tabs"><button id="t-login" class="active" type="button">登入</button><button id="t-reg" type="button">申請帳號</button></div>
+  <input id="a-user" placeholder="帳號（英數底線，3~20碼）">
+  <input id="a-pass" type="password" placeholder="密碼（至少 4 碼）">
+  <input id="a-name" placeholder="顯示名稱（註冊用，選填）" style="display:none">
+  <div id="a-err" class="err"></div>
+  <button id="a-go" class="btn" type="button">登入</button>
+</div>
+<div id="app">
+  <header><div id="h-title" style="font-weight:800">好友</div><div id="h-code" class="pill">邀請碼：-----</div></header>
+  <section id="v-friends" class="view active">
+    <div class="add"><input id="f-code" maxlength="5" placeholder="輸入 5 碼邀請碼"><button id="f-add" class="btn" type="button">加好友</button></div>
+    <div id="f-msg" class="err" style="padding:6px 16px 0"></div>
+    <div id="f-list"></div>
+  </section>
+  <section id="v-chat" class="view">
+    <div id="c-peer" style="padding:10px 16px;border-bottom:1px solid var(--border);color:var(--muted);font-size:.9rem">請先到「好友」選擇一位好友</div>
+    <div id="c-msgs" class="msgs"></div>
+    <form id="c-form" class="cform"><input id="c-input" maxlength="200" placeholder="輸入訊息..." autocomplete="off"><button class="btn" type="submit">送出</button></form>
+  </section>
+  <section id="v-profile" class="view">
+    <div class="prof">
+      <div class="card"><div><div style="font-size:.8rem;color:var(--muted)">你的 5 碼邀請碼</div><div id="p-code" class="code">-----</div></div><button id="p-copy" class="btn sec" style="width:auto;padding:8px 14px" type="button">複製</button></div>
+      <input id="p-name" maxlength="20" placeholder="輸入新名字">
+      <div id="p-grid" class="grid"></div>
+      <div id="p-msg" class="err" style="color:#34d399"></div>
+      <button id="p-save" class="btn" type="button">儲存個人檔案</button>
+      <button id="p-out" class="btn sec" type="button">登出</button>
+    </div>
+  </section>
+  <nav><button data-v="friends" class="active" type="button">👥 好友</button><button data-v="chat" type="button">💬 聊天</button><button data-v="profile" type="button">🪪 個人</button></nav>
+</div>
+<script>
+const AVS=["🦊","🐼","⚡","🌙","🎧","🔥","🍀","🛸"];
+let me=null,mode="login",peer=null,av="🦊",timer=null;
+const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+async function api(p,o={}){const r=await fetch(p,{headers:{"Content-Type":"application/json"},...o});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"失敗");return d;}
+function goView(v){
+  document.querySelectorAll(".view").forEach(e=>e.classList.toggle("active",e.id==="v-"+v));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.v===v));
+  document.getElementById("h-title").textContent={friends:"好友",chat:peer?peer.display_name:"聊天",profile:"個人檔案"}[v];
+  if(v==="friends")loadFriends();if(v==="chat"&&peer)loadMsgs();
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>goView(b.dataset.v));
+function setMode(m){mode=m;document.getElementById("t-login").classList.toggle("active",m==="login");document.getElementById("t-reg").classList.toggle("active",m==="register");document.getElementById("a-name").style.display=m==="register"?"block":"none";document.getElementById("a-go").textContent=m==="login"?"登入":"申請並取得 5 碼邀請碼";document.getElementById("a-err").textContent="";}
+document.getElementById("t-login").onclick=()=>setMode("login");
+document.getElementById("t-reg").onclick=()=>setMode("register");
+document.getElementById("a-go").onclick=async()=>{
+  try{const d=await api(mode==="login"?"/api/auth/login":"/api/auth/register",{method:"POST",body:JSON.stringify({username:document.getElementById("a-user").value.trim(),password:document.getElementById("a-pass").value,display_name:document.getElementById("a-name").value.trim()})});enter(d.user);}
+  catch(e){document.getElementById("a-err").textContent=e.message;}
+};
+function drawAvs(){const g=document.getElementById("p-grid");g.innerHTML="";AVS.forEach(x=>{const b=document.createElement("button");b.type="button";b.className="avbtn"+(x===av?" active":"");b.textContent=x;b.onclick=()=>{av=x;drawAvs();};g.appendChild(b);});}
+function enter(u){
+  me=u;av=u.avatar_emoji||"🦊";document.getElementById("auth").style.display="none";document.getElementById("app").style.display="flex";
+  document.getElementById("h-code").textContent="邀請碼："+u.invite_code;document.getElementById("p-code").textContent=u.invite_code;document.getElementById("p-name").value=u.display_name;
+  drawAvs();loadFriends();clearInterval(timer);timer=setInterval(()=>{if(document.getElementById("v-chat").classList.contains("active")&&peer)loadMsgs();},2000);
+}
+async function loadFriends(){
+  const d=await api("/api/friends");const el=document.getElementById("f-list");
+  if(!d.friends.length){el.innerHTML='<div style="padding:24px;color:var(--muted);text-align:center">還沒有好友，輸入 5 碼邀請碼加好友</div>';return;}
+  el.innerHTML=d.friends.map(f=>`<div class="friend" data-id="${f.id}"><div class="ring"><span>${esc(f.avatar_emoji)}</span></div><div><div style="font-weight:700">${esc(f.display_name)}</div><div style="font-size:.78rem;color:var(--muted)">@${esc(f.username)} · ${esc(f.invite_code)}</div></div></div>`).join("");
+  el.querySelectorAll(".friend").forEach(x=>x.onclick=()=>{peer=d.friends.find(z=>z.id===Number(x.dataset.id));document.getElementById("c-peer").textContent=`${peer.avatar_emoji} ${peer.display_name}`;goView("chat");loadMsgs();});
+}
+document.getElementById("f-add").onclick=async()=>{
+  const m=document.getElementById("f-msg");m.style.color="#f87171";m.textContent="";
+  try{const r=await api("/api/friends/add",{method:"POST",body:JSON.stringify({invite_code:document.getElementById("f-code").value.trim().toUpperCase()})});m.style.color="#34d399";m.textContent=`已加 ${r.friend.display_name} 為好友`;document.getElementById("f-code").value="";loadFriends();}
+  catch(e){m.textContent=e.message;}
+};
+async function loadMsgs(){
+  if(!peer)return;const d=await api(`/api/messages?peer_id=${peer.id}`);const box=document.getElementById("c-msgs");
+  box.innerHTML=d.messages.map(m=>`<div class="row ${Number(m.sender_id)===Number(me.id)?"self":"other"}"><div class="av">${esc(m.sender_avatar)}</div><div><div class="bubble">${esc(m.text)}</div><div class="meta">${esc(m.sender_name)} · ${esc(m.time_str)}</div></div></div>`).join("");
+  box.scrollTop=box.scrollHeight;
+}
+document.getElementById("c-form").onsubmit=async e=>{e.preventDefault();if(!peer)return;const i=document.getElementById("c-input");const t=i.value.trim();if(!t)return;await api("/api/messages",{method:"POST",body:JSON.stringify({receiver_id:peer.id,text:t})});i.value="";loadMsgs();};
+document.getElementById("p-save").onclick=async()=>{try{const r=await api("/api/profile",{method:"PUT",body:JSON.stringify({display_name:document.getElementById("p-name").value.trim(),avatar_emoji:av})});me=r.user;document.getElementById("p-msg").textContent="已儲存";}catch(e){document.getElementById("p-msg").textContent=e.message;}};
+document.getElementById("p-copy").onclick=async()=>{try{await navigator.clipboard.writeText(me.invite_code)}catch(_){}};
+document.getElementById("p-out").onclick=async()=>{await api("/api/auth/logout",{method:"POST"});location.reload();};
+(async()=>{try{const d=await api("/api/me");if(d.user)enter(d.user);}catch(_){}})();
+</script>
+</body>
+</html>
