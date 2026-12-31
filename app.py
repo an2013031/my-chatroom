@@ -4,7 +4,7 @@ import sqlite3
 import string
 import time
 from datetime import datetime, timedelta, timezone
-from flask import Flask, jsonify, make_response, render_template, request
+from flask import Flask, Response, jsonify, make_response, render_template, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
@@ -100,6 +100,44 @@ init_db()
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.get("/manifest.json")
+def manifest():
+    return jsonify({
+        "name": "Link",
+        "short_name": "Link",
+        "description": "用 5 碼邀請碼，連上重要的人。",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#0b0d12",
+        "theme_color": "#0b0d12",
+        "icons": [
+            {
+                "src": "/icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    })
+
+
+@app.get("/icon.svg")
+def app_icon():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0%" stop-color="#3b82f6"/>'
+        '<stop offset="50%" stop-color="#6366f1"/>'
+        '<stop offset="100%" stop-color="#ec4899"/>'
+        '</linearGradient></defs>'
+        '<rect width="512" height="512" rx="120" fill="url(#g)"/>'
+        '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" '
+        'font-size="250" font-family="system-ui,sans-serif" font-weight="900" fill="#fff">L</text>'
+        '</svg>'
+    )
+    return Response(svg, mimetype="image/svg+xml")
 
 
 @app.get("/api/me")
