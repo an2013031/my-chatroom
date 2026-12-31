@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>IG 感好友聊天室</title>
+<title>Link</title>
 <style>
   :root{--bg:#0b0d12;--panel:#141821;--panel2:#1c2230;--border:rgba(255,255,255,.09);--text:#f3f4f6;--muted:#9ca3af;--accent:#3b82f6;--grad:linear-gradient(135deg,#f59e0b,#ec4899,#6366f1)}
   *{box-sizing:border-box}
   body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif}
   .auth{margin:auto;width:min(92vw,380px);background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px}
-  .brand{font-size:1.3rem;font-weight:800;text-align:center}
+  .brand{font-size:1.35rem;font-weight:800;text-align:center}
   .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:4px;border-radius:12px}
   .tabs button{border:0;background:0;color:var(--muted);padding:8px;border-radius:9px;font-weight:700;cursor:pointer}
   .tabs button.active{background:var(--panel2);color:var(--text)}
@@ -51,7 +51,8 @@
 </head>
 <body>
 <div id="auth" class="auth">
-  <div class="brand">✨ IG 感好友聊天室</div>
+  <div class="brand">🔗 Link</div>
+  <div style="text-align:center;font-size:.85rem;color:var(--muted);margin-top:-6px">用 5 碼邀請碼，連上重要的人。</div>
   <div class="tabs"><button id="t-login" class="active" type="button">登入</button><button id="t-reg" type="button">申請帳號</button></div>
   <input id="a-user" placeholder="帳號（英數底線，3~20碼）">
   <input id="a-pass" type="password" placeholder="密碼（至少 4 碼）">
