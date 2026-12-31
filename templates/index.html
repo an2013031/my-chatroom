@@ -24,6 +24,7 @@
   input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);outline:0}
   .btn{width:100%;padding:11px 14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
   .btn.sec{background:var(--panel2);border:1px solid var(--border)}
+  .btn.del{width:auto;padding:6px 10px;font-size:.78rem;background:#dc2626}
   .err{color:#f87171;font-size:.85rem;min-height:18px}
   #app{display:none;flex-direction:column;height:100dvh}
   header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
@@ -46,13 +47,14 @@
   .meta{font-size:.7rem;color:var(--muted);margin-top:3px}
   .cform{display:flex;gap:8px;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
   .cform button{width:auto;padding:0 16px}
-  .prof{padding:20px 16px;display:flex;flex-direction:column;gap:14px;max-width:460px;width:100%;margin:0 auto}
-  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;align-items:center;justify-content:space-between}
+  .prof,.adm{padding:20px 16px;display:flex;flex-direction:column;gap:14px;max-width:520px;width:100%;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .code{font-size:1.5rem;font-weight:900;letter-spacing:5px;color:#93c5fd}
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
   .avbtn{padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--panel);font-size:1.4rem;cursor:pointer}
   .avbtn.active{border-color:var(--accent);background:var(--panel2)}
   nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--border)}
+  nav.has-admin{grid-template-columns:repeat(4,1fr)}
   nav button{border:0;background:0;color:var(--muted);padding:12px 6px;font-weight:700;cursor:pointer}
   nav button.active{color:var(--text);border-top:2px solid var(--accent)}
 </style>
@@ -83,6 +85,8 @@
   <section id="v-profile" class="view">
     <div class="prof">
       <div class="card"><div><div style="font-size:.8rem;color:var(--muted)">你的 5 碼邀請碼</div><div id="p-code" class="code">-----</div></div><button id="p-copy" class="btn sec" style="width:auto;padding:8px 14px" type="button">複製</button></div>
+      <button id="p-push" class="btn" style="background:var(--grad)" type="button">🔔 開啟手機推播通知</button>
+      <div id="p-push-msg" class="err" style="color:#93c5fd;min-height:0"></div>
       <input id="p-name" maxlength="20" placeholder="輸入新名字">
       <div id="p-grid" class="grid"></div>
       <div id="p-msg" class="err" style="color:#34d399"></div>
@@ -90,18 +94,51 @@
       <button id="p-out" class="btn sec" type="button">登出</button>
     </div>
   </section>
-  <nav><button data-v="friends" class="active" type="button">👥 好友</button><button data-v="chat" type="button">💬 聊天</button><button data-v="profile" type="button">🪪 個人</button></nav>
+  <section id="v-admin" class="view">
+    <div class="adm">
+      <div style="font-weight:800">帳號列表</div>
+      <div id="adm-users" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div style="font-weight:800;margin-top:8px">最近訊息</div>
+      <div id="adm-msgs" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </section>
+  <nav id="nav">
+    <button data-v="friends" class="active" type="button">👥 好友</button>
+    <button data-v="chat" type="button">💬 聊天</button>
+    <button data-v="profile" type="button">🪪 個人</button>
+    <button id="nav-admin" data-v="admin" type="button" style="display:none">🛡️ 管理</button>
+  </nav>
 </div>
 <script>
 const AVS=["🦊","🐼","⚡","🌙","🎧","🔥","🍀","🛸"];
-let me=null,mode="login",peer=null,av="🦊",timer=null;
+let me=null,mode="login",peer=null,av="🦊",timer=null,lastMsgId=0;
 const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+function urlBase64ToUint8Array(b64){const pad="=".repeat((4-b64.length%4)%4);const raw=atob((b64+pad).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
 async function api(p,o={}){const r=await fetch(p,{headers:{"Content-Type":"application/json"},...o});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"失敗");return d;}
+async function enablePush(){
+  const msg=document.getElementById("p-push-msg");msg.textContent="";
+  if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){msg.textContent="此瀏覽器不支援背景推播（iPhone 請先加入主畫面開啟）";return;}
+  const perm=await Notification.requestPermission();
+  if(perm!=="granted"){msg.textContent="尚未允許通知權限";return;}
+  try{
+    const reg=await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    const {publicKey}=await api("/api/push/key");
+    if(!publicKey){msg.textContent="伺服器尚未設定 VAPID_PUBLIC_KEY（僅前景通知可用）";return;}
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(publicKey)});
+    await api("/api/push/subscribe",{method:"POST",body:JSON.stringify(sub.toJSON())});
+    msg.style.color="#34d399";msg.textContent="已開啟！未開啟程式／背景／當前都會收到通知";
+  }catch(e){msg.style.color="#f87171";msg.textContent="訂閱失敗："+e.message;}
+}
+document.getElementById("p-push").onclick=enablePush;
 function goView(v){
+  if(v==="admin"&&(!me||!me.is_admin))v="friends";
   document.querySelectorAll(".view").forEach(e=>e.classList.toggle("active",e.id==="v-"+v));
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.v===v));
-  document.getElementById("h-title").textContent={friends:"好友",chat:peer?peer.display_name:"聊天",profile:"個人檔案"}[v];
-  if(v==="friends")loadFriends();if(v==="chat"&&peer)loadMsgs();
+  document.getElementById("h-title").textContent={friends:"好友",chat:peer?peer.display_name:"聊天",profile:"個人檔案",admin:"管理後台"}[v];
+  if(v==="friends")loadFriends();
+  if(v==="chat"&&peer)loadMsgs();
+  if(v==="admin")loadAdmin();
 }
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>goView(b.dataset.v));
 function setMode(m){mode=m;document.getElementById("t-login").classList.toggle("active",m==="login");document.getElementById("t-reg").classList.toggle("active",m==="register");document.getElementById("a-name").style.display=m==="register"?"block":"none";document.getElementById("a-go").textContent=m==="login"?"登入":"申請並取得 5 碼邀請碼";document.getElementById("a-err").textContent="";}
@@ -115,13 +152,16 @@ function drawAvs(){const g=document.getElementById("p-grid");g.innerHTML="";AVS.
 function enter(u){
   me=u;av=u.avatar_emoji||"🦊";document.getElementById("auth").style.display="none";document.getElementById("app").style.display="flex";
   document.getElementById("h-code").textContent="邀請碼："+u.invite_code;document.getElementById("p-code").textContent=u.invite_code;document.getElementById("p-name").value=u.display_name;
+  const adminBtn=document.getElementById("nav-admin");
+  const nav=document.getElementById("nav");
+  if(u.is_admin){adminBtn.style.display="";nav.classList.add("has-admin");}else{adminBtn.style.display="none";nav.classList.remove("has-admin");}
   drawAvs();loadFriends();clearInterval(timer);timer=setInterval(()=>{if(document.getElementById("v-chat").classList.contains("active")&&peer)loadMsgs();},2000);
 }
 async function loadFriends(){
   const d=await api("/api/friends");const el=document.getElementById("f-list");
   if(!d.friends.length){el.innerHTML='<div style="padding:24px;color:var(--muted);text-align:center">還沒有好友，輸入 5 碼邀請碼加好友</div>';return;}
   el.innerHTML=d.friends.map(f=>`<div class="friend" data-id="${f.id}"><div class="ring"><span>${esc(f.avatar_emoji)}</span></div><div><div style="font-weight:700">${esc(f.display_name)}</div><div style="font-size:.78rem;color:var(--muted)">@${esc(f.username)} · ${esc(f.invite_code)}</div></div></div>`).join("");
-  el.querySelectorAll(".friend").forEach(x=>x.onclick=()=>{peer=d.friends.find(z=>z.id===Number(x.dataset.id));document.getElementById("c-peer").textContent=`${peer.avatar_emoji} ${peer.display_name}`;goView("chat");loadMsgs();});
+  el.querySelectorAll(".friend").forEach(x=>x.onclick=()=>{peer=d.friends.find(z=>z.id===Number(x.dataset.id));lastMsgId=0;document.getElementById("c-peer").textContent=`${peer.avatar_emoji} ${peer.display_name}`;goView("chat");loadMsgs();});
 }
 document.getElementById("f-add").onclick=async()=>{
   const m=document.getElementById("f-msg");m.style.color="#f87171";m.textContent="";
@@ -130,14 +170,31 @@ document.getElementById("f-add").onclick=async()=>{
 };
 async function loadMsgs(){
   if(!peer)return;const d=await api(`/api/messages?peer_id=${peer.id}`);const box=document.getElementById("c-msgs");
-  box.innerHTML=d.messages.map(m=>`<div class="row ${Number(m.sender_id)===Number(me.id)?"self":"other"}"><div class="av">${esc(m.sender_avatar)}</div><div><div class="bubble">${esc(m.text)}</div><div class="meta">${esc(m.sender_name)} · ${esc(m.time_str)}</div></div></div>`).join("");
+  const msgs=d.messages||[];
+  if(msgs.length){
+    const latest=msgs[msgs.length-1];
+    if(lastMsgId && latest.id>lastMsgId && Number(latest.sender_id)!==Number(me.id) && "Notification" in window && Notification.permission==="granted"){
+      new Notification(`${latest.sender_avatar} ${latest.sender_name}`,{body:latest.text,icon:"/icon.svg"});
+    }
+    lastMsgId=latest.id;
+  }
+  box.innerHTML=msgs.map(m=>`<div class="row ${Number(m.sender_id)===Number(me.id)?"self":"other"}"><div class="av">${esc(m.sender_avatar)}</div><div><div class="bubble">${esc(m.text)}</div><div class="meta">${esc(m.sender_name)} · ${esc(m.time_str)}</div></div></div>`).join("");
   box.scrollTop=box.scrollHeight;
+}
+async function loadAdmin(){
+  const d=await api("/api/admin/overview");
+  const uEl=document.getElementById("adm-users");
+  uEl.innerHTML=d.users.map(u=>`<div class="card"><div><div style="font-weight:700">${esc(u.avatar_emoji)} ${esc(u.display_name)} <span style="color:var(--muted);font-weight:400">@${esc(u.username)}</span></div><div style="font-size:.78rem;color:var(--muted)">邀請碼：${esc(u.invite_code)}</div></div>${u.id!==me.id?`<button class="btn del" data-du="${u.id}" type="button">刪除</button>`:'<span class="pill">本人</span>'}</div>`).join("");
+  uEl.querySelectorAll("[data-du]").forEach(b=>b.onclick=async()=>{await api(`/api/admin/users/${b.dataset.du}`,{method:"DELETE"});loadAdmin();});
+  const mEl=document.getElementById("adm-msgs");
+  mEl.innerHTML=d.messages.map(m=>`<div class="card"><div style="min-width:0"><div style="font-size:.8rem;color:var(--muted)">${esc(m.sender_name||"未知")} · ${esc(m.time_str)}</div><div style="word-break:break-word">${esc(m.text)}</div></div><button class="btn del" data-dm="${m.id}" type="button">刪訊</button></div>`).join("");
+  mEl.querySelectorAll("[data-dm]").forEach(b=>b.onclick=async()=>{await api(`/api/admin/messages/${b.dataset.dm}`,{method:"DELETE"});loadAdmin();});
 }
 document.getElementById("c-form").onsubmit=async e=>{e.preventDefault();if(!peer)return;const i=document.getElementById("c-input");const t=i.value.trim();if(!t)return;await api("/api/messages",{method:"POST",body:JSON.stringify({receiver_id:peer.id,text:t})});i.value="";loadMsgs();};
 document.getElementById("p-save").onclick=async()=>{try{const r=await api("/api/profile",{method:"PUT",body:JSON.stringify({display_name:document.getElementById("p-name").value.trim(),avatar_emoji:av})});me=r.user;document.getElementById("p-msg").textContent="已儲存";}catch(e){document.getElementById("p-msg").textContent=e.message;}};
 document.getElementById("p-copy").onclick=async()=>{try{await navigator.clipboard.writeText(me.invite_code)}catch(_){}};
 document.getElementById("p-out").onclick=async()=>{await api("/api/auth/logout",{method:"POST"});location.reload();};
-(async()=>{try{const d=await api("/api/me");if(d.user)enter(d.user);}catch(_){}})();
+(async()=>{if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});try{const d=await api("/api/me");if(d.user)enter(d.user);}catch(_){}})();
 </script>
 </body>
 </html>
