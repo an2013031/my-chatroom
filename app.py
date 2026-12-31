@@ -1,390 +1,251 @@
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>IG 感好友聊天室</title>
-<style>
-  :root {
-    --bg: #0b0d12;
-    --panel: #141821;
-    --panel-2: #1c2230;
-    --border: rgba(255,255,255,0.09);
-    --text: #f3f4f6;
-    --muted: #9ca3af;
-    --accent: #3b82f6;
-    --grad: linear-gradient(135deg, #f59e0b, #ec4899, #6366f1);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; height: 100dvh; display: flex; flex-direction: column;
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
-  }
-  .auth-wrap {
-    margin: auto; width: min(92vw, 380px); background: var(--panel);
-    border: 1px solid var(--border); border-radius: 20px; padding: 24px;
-    display: flex; flex-direction: column; gap: 12px;
-  }
-  .brand { font-size: 1.35rem; font-weight: 800; text-align: center; letter-spacing: 0.5px; }
-  .tabs-auth { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); padding: 4px; border-radius: 12px; }
-  .tabs-auth button {
-    border: none; background: transparent; color: var(--muted); padding: 8px; border-radius: 9px; font-weight: 700; cursor: pointer;
-  }
-  .tabs-auth button.active { background: var(--panel-2); color: var(--text); }
-  input {
-    width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--text); outline: none; font-size: 0.95rem;
-  }
-  input:focus { border-color: var(--accent); }
-  .btn {
-    width: 100%; padding: 11px 14px; border: none; border-radius: 12px;
-    background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; font-size: 0.95rem;
-  }
-  .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); }
-  .err { color: #f87171; font-size: 0.85rem; min-height: 18px; }
+import os
+import secrets
+import sqlite3
+import string
+import time
+from datetime import datetime, timedelta, timezone
+from flask import Flask, jsonify, make_response, render_template, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
-  #app { display: none; flex-direction: column; height: 100dvh; }
-  header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
-  }
-  .header-title { font-weight: 800; font-size: 1.05rem; }
-  .pill {
-    font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
-    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
-  }
-  .view { flex: 1; overflow-y: auto; display: none; flex-direction: column; }
-  .view.active { display: flex; }
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", secrets.token_hex(16))
 
-  .add-box { display: flex; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
-  .add-box input { text-transform: uppercase; letter-spacing: 2px; font-weight: 700; }
-  .add-box button { width: auto; padding: 0 16px; flex-shrink: 0; }
-  .friend-item {
-    display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-    border-bottom: 1px solid var(--border); cursor: pointer;
-  }
-  .friend-item:hover { background: var(--panel); }
-  .ring-avatar {
-    width: 44px; height: 44px; border-radius: 50%; padding: 2px;
-    background: var(--grad); display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .ring-avatar span {
-    width: 100%; height: 100%; border-radius: 50%; background: var(--panel);
-    display: flex; align-items: center; justify-content: center; font-size: 1.25rem;
-  }
+DB_PATH = os.environ.get("DB_PATH", "chatroom.db")
+TW_TZ = timezone(timedelta(hours=8))
+AVATAR_CHOICES = ["🦊", "🐼", "⚡", "🌙", "🎧", "🔥", "🍀", "🛸"]
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-  .chat-messages {
-    flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
-  }
-  .row { display: flex; align-items: flex-end; gap: 8px; max-width: 82%; }
-  .row.self { align-self: flex-end; flex-direction: row-reverse; }
-  .row.other { align-self: flex-start; }
-  .mini-av {
-    width: 30px; height: 30px; border-radius: 50%; background: var(--panel-2);
-    display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1rem;
-  }
-  .bubble {
-    padding: 9px 13px; border-radius: 18px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
-    background: var(--panel-2); border: 1px solid var(--border);
-  }
-  .row.self .bubble { background: var(--accent); border: none; color: #fff; }
-  .meta { font-size: 0.7rem; color: var(--muted); margin-top: 3px; }
-  .chat-form {
-    display: flex; gap: 8px; padding: 10px 12px; background: var(--panel); border-top: 1px solid var(--border);
-  }
-  .chat-form button { width: auto; padding: 0 16px; }
 
-  .profile-box { padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; max-width: 460px; width: 100%; margin: 0 auto; }
-  .code-card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 16px; display: flex; align-items: center; justify-content: space-between;
-  }
-  .code-val { font-size: 1.5rem; font-weight: 900; letter-spacing: 5px; color: #93c5fd; }
-  .avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .av-btn {
-    padding: 10px; border-radius: 12px; border: 1px solid var(--border);
-    background: var(--panel); font-size: 1.4rem; cursor: pointer;
-  }
-  .av-btn.active { border-color: var(--accent); background: var(--panel-2); }
+def now_tw_str():
+    return datetime.now(TW_TZ).strftime("%H:%M")
 
-  nav {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    background: var(--panel); border-top: 1px solid var(--border);
-  }
-  nav button {
-    border: none; background: transparent; color: var(--muted); padding: 12px 6px;
-    font-weight: 700; font-size: 0.88rem; cursor: pointer;
-  }
-  nav button.active { color: var(--text); border-top: 2px solid var(--accent); }
-</style>
-</head>
-<body>
 
-<div id="auth-screen" class="auth-wrap">
-  <div class="brand">✨ IG 感好友聊天室</div>
-  <div class="tabs-auth">
-    <button id="tab-login" class="active" type="button">登入</button>
-    <button id="tab-register" type="button">申請帳號</button>
-  </div>
-  <input id="auth-user" placeholder="帳號（英數底線，3~20碼）" autocomplete="username">
-  <input id="auth-pass" type="password" placeholder="密碼（至少 4 碼）" autocomplete="current-password">
-  <input id="auth-name" placeholder="顯示名稱（註冊用，選填）" style="display:none;">
-  <div id="auth-err" class="err"></div>
-  <button id="auth-submit" class="btn" type="button">登入</button>
-</div>
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
-<div id="app">
-  <header>
-    <div id="header-title" class="header-title">好友</div>
-    <div id="header-code" class="pill">邀請碼：-----</div>
-  </header>
 
-  <section id="view-friends" class="view active">
-    <div class="add-box">
-      <input id="invite-input" maxlength="5" placeholder="輸入 5 碼邀請碼">
-      <button id="add-friend-btn" class="btn" type="button">加好友</button>
-    </div>
-    <div id="friend-msg" class="err" style="padding: 6px 16px 0;"></div>
-    <div id="friend-list"></div>
-  </section>
+def init_db():
+    with get_db() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                invite_code TEXT UNIQUE NOT NULL,
+                avatar_emoji TEXT NOT NULL DEFAULT '🦊',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS friendships (
+                user_id INTEGER NOT NULL,
+                friend_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, friend_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_id INTEGER NOT NULL,
+                receiver_id INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                time_str TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at REAL NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            """
+        )
 
-  <section id="view-chat" class="view">
-    <div id="chat-peer" style="padding:10px 16px;border-bottom:1px solid var(--border);color:var(--muted);font-size:0.9rem;">
-      請先到「好友」分頁選擇一位好友開始聊天
-    </div>
-    <div id="chat-messages" class="chat-messages"></div>
-    <form id="chat-form" class="chat-form">
-      <input id="chat-input" maxlength="200" placeholder="輸入訊息..." autocomplete="off">
-      <button class="btn" type="submit">送出</button>
-    </form>
-  </section>
 
-  <section id="view-profile" class="view">
-    <div class="profile-box">
-      <div class="code-card">
-        <div>
-          <div style="font-size:0.8rem;color:var(--muted);">你的 5 碼邀請碼</div>
-          <div id="my-code" class="code-val">-----</div>
-        </div>
-        <button id="copy-code-btn" class="btn secondary" style="width:auto;padding:8px 14px;" type="button">複製</button>
-      </div>
-      <label style="font-size:0.85rem;color:var(--muted);">顯示名稱</label>
-      <input id="profile-name" maxlength="20" placeholder="輸入新名字">
-      <label style="font-size:0.85rem;color:var(--muted);">選擇頭像</label>
-      <div id="avatar-grid" class="avatar-grid"></div>
-      <div id="profile-msg" class="err" style="color:#34d399;"></div>
-      <button id="save-profile-btn" class="btn" type="button">儲存個人檔案</button>
-      <button id="logout-btn" class="btn secondary" type="button">登出</button>
-    </div>
-  </section>
+def generate_invite_code(conn):
+    while True:
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(5))
+        if not conn.execute("SELECT 1 FROM users WHERE invite_code = ?", (code,)).fetchone():
+            return code
 
-  <nav>
-    <button data-view="friends" class="active" type="button">👥 好友</button>
-    <button data-view="chat" type="button">💬 聊天</button>
-    <button data-view="profile" type="button">🪪 個人</button>
-  </nav>
-</div>
 
-<script>
-const AVATARS = ["🦊", "🐼", "⚡", "🌙", "🎧", "🔥", "🍀", "🛸"];
-let me = null;
-let authMode = "login";
-let activeFriend = null;
-let selectedAvatar = "🦊";
-let pollTimer = null;
+def get_current_user(conn):
+    token = request.cookies.get("session_token") or request.headers.get("X-Session-Token", "")
+    if not token:
+        return None
+    row = conn.execute(
+        """
+        SELECT u.id, u.username, u.display_name, u.invite_code, u.avatar_emoji
+        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?
+        """,
+        (token,),
+    ).fetchone()
+    return dict(row) if row else None
 
-function esc(s) {
-  return String(s).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-}
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...opts
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "請求失敗");
-  return data;
-}
+def set_session_cookie(resp, token):
+    resp.set_cookie("session_token", token, httponly=True, samesite="Lax", max_age=86400 * 7)
+    return resp
 
-function switchView(name) {
-  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
-  const titles = { friends: "好友", chat: activeFriend ? activeFriend.display_name : "聊天", profile: "個人檔案" };
-  document.getElementById("header-title").textContent = titles[name];
-  if (name === "friends") loadFriends();
-  if (name === "chat" && activeFriend) loadMessages();
-}
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => switchView(b.dataset.view));
+init_db()
 
-function setAuthMode(mode) {
-  authMode = mode;
-  document.getElementById("tab-login").classList.toggle("active", mode === "login");
-  document.getElementById("tab-register").classList.toggle("active", mode === "register");
-  document.getElementById("auth-name").style.display = mode === "register" ? "block" : "none";
-  document.getElementById("auth-submit").textContent = mode === "login" ? "登入" : "申請並取得 5 碼邀請碼";
-  document.getElementById("auth-err").textContent = "";
-}
-document.getElementById("tab-login").onclick = () => setAuthMode("login");
-document.getElementById("tab-register").onclick = () => setAuthMode("register");
 
-document.getElementById("auth-submit").onclick = async () => {
-  const username = document.getElementById("auth-user").value.trim();
-  const password = document.getElementById("auth-pass").value;
-  const display_name = document.getElementById("auth-name").value.trim();
-  const errEl = document.getElementById("auth-err");
-  errEl.textContent = "";
-  try {
-    const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
-    const data = await api(endpoint, {
-      method: "POST",
-      body: JSON.stringify({ username, password, display_name })
-    });
-    enterApp(data.user);
-  } catch (e) {
-    errEl.textContent = e.message;
-  }
-};
+@app.route("/")
+def index():
+    return render_template("index.html")
 
-function renderAvatarGrid() {
-  const grid = document.getElementById("avatar-grid");
-  grid.innerHTML = "";
-  AVATARS.forEach(em => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "av-btn" + (em === selectedAvatar ? " active" : "");
-    btn.textContent = em;
-    btn.onclick = () => { selectedAvatar = em; renderAvatarGrid(); };
-    grid.appendChild(btn);
-  });
-}
 
-function enterApp(user) {
-  me = user;
-  selectedAvatar = user.avatar_emoji || "🦊";
-  document.getElementById("auth-screen").style.display = "none";
-  document.getElementById("app").style.display = "flex";
-  document.getElementById("header-code").textContent = "邀請碼：" + user.invite_code;
-  document.getElementById("my-code").textContent = user.invite_code;
-  document.getElementById("profile-name").value = user.display_name;
-  renderAvatarGrid();
-  loadFriends();
-  clearInterval(pollTimer);
-  pollTimer = setInterval(() => {
-    if (document.getElementById("view-chat").classList.contains("active") && activeFriend) {
-      loadMessages();
-    }
-  }, 2000);
-}
+@app.get("/api/me")
+def api_me():
+    with get_db() as conn:
+        return jsonify({"user": get_current_user(conn)})
 
-async function loadFriends() {
-  const data = await api("/api/friends");
-  const list = document.getElementById("friend-list");
-  if (!data.friends.length) {
-    list.innerHTML = '<div style="padding:24px;color:var(--muted);text-align:center;">還沒有好友，輸入對方的 5 碼邀請碼加好友吧。</div>';
-    return;
-  }
-  list.innerHTML = data.friends.map(f => `
-    <div class="friend-item" data-id="${f.id}">
-      <div class="ring-avatar"><span>${esc(f.avatar_emoji)}</span></div>
-      <div>
-        <div style="font-weight:700;">${esc(f.display_name)}</div>
-        <div style="font-size:0.78rem;color:var(--muted);">@${esc(f.username)} · 碼 ${esc(f.invite_code)}</div>
-      </div>
-    </div>
-  `).join("");
-  list.querySelectorAll(".friend-item").forEach(el => {
-    el.onclick = () => {
-      const fid = Number(el.dataset.id);
-      activeFriend = data.friends.find(x => x.id === fid);
-      document.getElementById("chat-peer").textContent = `${activeFriend.avatar_emoji} ${activeFriend.display_name}（@${activeFriend.username}）`;
-      switchView("chat");
-      loadMessages();
-    };
-  });
-}
 
-document.getElementById("add-friend-btn").onclick = async () => {
-  const code = document.getElementById("invite-input").value.trim().toUpperCase();
-  const msg = document.getElementById("friend-msg");
-  msg.style.color = "#f87171";
-  msg.textContent = "";
-  try {
-    const res = await api("/api/friends/add", { method: "POST", body: JSON.stringify({ invite_code: code }) });
-    msg.style.color = "#34d399";
-    msg.textContent = `已與 ${res.friend.display_name} 成為好友！`;
-    document.getElementById("invite-input").value = "";
-    loadFriends();
-  } catch (e) {
-    msg.textContent = e.message;
-  }
-};
+@app.post("/api/auth/register")
+def api_register():
+    body = request.get_json(silent=True) or {}
+    username = str(body.get("username", "")).strip().lower()
+    password = str(body.get("password", ""))
+    display_name = (str(body.get("display_name", "")).strip() or username)[:20]
+    allowed = set(string.ascii_lowercase + string.digits + "_")
+    if not (3 <= len(username) <= 20) or not set(username).issubset(allowed):
+        return jsonify({"error": "帳號需為 3~20 碼英數或底線"}), 400
+    if len(password) < 4:
+        return jsonify({"error": "密碼至少 4 碼"}), 400
+    with get_db() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            return jsonify({"error": "帳號已被使用"}), 409
+        code = generate_invite_code(conn)
+        cur = conn.execute(
+            "INSERT INTO users (username, password_hash, display_name, invite_code, avatar_emoji, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (username, generate_password_hash(password), display_name, code, "🦊", datetime.now(TW_TZ).isoformat()),
+        )
+        token = secrets.token_urlsafe(24)
+        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, cur.lastrowid, time.time()))
+        user = dict(conn.execute("SELECT id, username, display_name, invite_code, avatar_emoji FROM users WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return set_session_cookie(make_response(jsonify({"user": user})), token)
 
-async function loadMessages() {
-  if (!activeFriend) return;
-  const data = await api(`/api/messages?peer_id=${activeFriend.id}`);
-  const box = document.getElementById("chat-messages");
-  box.innerHTML = data.messages.map(m => {
-    const isSelf = Number(m.sender_id) === Number(me.id);
-    return `
-      <div class="row ${isSelf ? "self" : "other"}">
-        <div class="mini-av">${esc(m.sender_avatar)}</div>
-        <div>
-          <div class="bubble">${esc(m.text)}</div>
-          <div class="meta">${esc(m.sender_name)} · ${esc(m.time_str)}</div>
-        </div>
-      </div>
-    `;
-  }).join("");
-  box.scrollTop = box.scrollHeight;
-}
 
-document.getElementById("chat-form").onsubmit = async (e) => {
-  e.preventDefault();
-  if (!activeFriend) return alert("請先選擇好友");
-  const input = document.getElementById("chat-input");
-  const text = input.value.trim();
-  if (!text) return;
-  await api("/api/messages", { method: "POST", body: JSON.stringify({ receiver_id: activeFriend.id, text }) });
-  input.value = "";
-  loadMessages();
-};
+@app.post("/api/auth/login")
+def api_login():
+    body = request.get_json(silent=True) or {}
+    username = str(body.get("username", "")).strip().lower()
+    password = str(body.get("password", ""))
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], password):
+            return jsonify({"error": "帳號或密碼錯誤"}), 401
+        token = secrets.token_urlsafe(24)
+        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, row["id"], time.time()))
+        user = {k: row[k] for k in ("id", "username", "display_name", "invite_code", "avatar_emoji")}
+    return set_session_cookie(make_response(jsonify({"user": user})), token)
 
-document.getElementById("save-profile-btn").onclick = async () => {
-  const display_name = document.getElementById("profile-name").value.trim();
-  const msg = document.getElementById("profile-msg");
-  try {
-    const res = await api("/api/profile", {
-      method: "PUT",
-      body: JSON.stringify({ display_name, avatar_emoji: selectedAvatar })
-    });
-    me = res.user;
-    msg.textContent = "已儲存！";
-  } catch (e) {
-    msg.style.color = "#f87171";
-    msg.textContent = e.message;
-  }
-};
 
-document.getElementById("copy-code-btn").onclick = async () => {
-  try { await navigator.clipboard.writeText(me.invite_code); } catch (_) {}
-  document.getElementById("copy-code-btn").textContent = "已複製";
-  setTimeout(() => document.getElementById("copy-code-btn").textContent = "複製", 1200);
-};
+@app.post("/api/auth/logout")
+def api_logout():
+    token = request.cookies.get("session_token", "")
+    if token:
+        with get_db() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    resp = make_response(jsonify({"ok": True}))
+    resp.delete_cookie("session_token")
+    return resp
 
-document.getElementById("logout-btn").onclick = async () => {
-  await api("/api/auth/logout", { method: "POST" });
-  location.reload();
-};
 
-(async () => {
-  try {
-    const data = await api("/api/me");
-    if (data.user) enterApp(data.user);
-  } catch (_) {}
-})();
-</script>
-</body>
-</html>
+@app.route("/api/profile", methods=["PUT", "POST"])
+def api_profile():
+    with get_db() as conn:
+        me = get_current_user(conn)
+        if not me:
+            return jsonify({"error": "未登入"}), 401
+        body = request.get_json(silent=True) or {}
+        display_name = str(body.get("display_name", me["display_name"])).strip()[:20]
+        avatar_emoji = str(body.get("avatar_emoji", me["avatar_emoji"]))
+        if not display_name:
+            return jsonify({"error": "名稱不能為空"}), 400
+        if avatar_emoji not in AVATAR_CHOICES:
+            avatar_emoji = "🦊"
+        conn.execute("UPDATE users SET display_name = ?, avatar_emoji = ? WHERE id = ?", (display_name, avatar_emoji, me["id"]))
+        user = dict(conn.execute("SELECT id, username, display_name, invite_code, avatar_emoji FROM users WHERE id = ?", (me["id"],)).fetchone())
+        return jsonify({"user": user})
+
+
+@app.get("/api/friends")
+def api_friends():
+    with get_db() as conn:
+        me = get_current_user(conn)
+        if not me:
+            return jsonify({"error": "未登入"}), 401
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.display_name, u.invite_code, u.avatar_emoji
+            FROM friendships f JOIN users u ON u.id = f.friend_id
+            WHERE f.user_id = ? ORDER BY u.display_name ASC
+            """,
+            (me["id"],),
+        ).fetchall()
+        return jsonify({"friends": [dict(r) for r in rows]})
+
+
+@app.post("/api/friends/add")
+def api_add_friend():
+    code = str((request.get_json(silent=True) or {}).get("invite_code", "")).strip().upper()
+    if len(code) != 5:
+        return jsonify({"error": "請輸入 5 碼邀請碼"}), 400
+    with get_db() as conn:
+        me = get_current_user(conn)
+        if not me:
+            return jsonify({"error": "未登入"}), 401
+        target = conn.execute("SELECT id, username, display_name, invite_code, avatar_emoji FROM users WHERE invite_code = ?", (code,)).fetchone()
+        if not target:
+            return jsonify({"error": "找不到這個邀請碼"}), 404
+        if target["id"] == me["id"]:
+            return jsonify({"error": "不能加自己為好友"}), 400
+        now_iso = datetime.now(TW_TZ).isoformat()
+        conn.execute("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)", (me["id"], target["id"], now_iso))
+        conn.execute("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)", (target["id"], me["id"], now_iso))
+        return jsonify({"friend": dict(target)})
+
+
+@app.route("/api/messages", methods=["GET", "POST"])
+def api_messages():
+    with get_db() as conn:
+        me = get_current_user(conn)
+        if not me:
+            return jsonify({"error": "未登入"}), 401
+        if request.method == "POST":
+            body = request.get_json(silent=True) or {}
+            receiver_id = int(body.get("receiver_id") or 0)
+            text = str(body.get("text", "")).strip()[:200]
+            if not text:
+                return jsonify({"error": "訊息不能為空"}), 400
+            if not conn.execute("SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?", (me["id"], receiver_id)).fetchone():
+                return jsonify({"error": "只能傳訊息給好友"}), 403
+            conn.execute(
+                "INSERT INTO messages (sender_id, receiver_id, text, time_str, created_at) VALUES (?, ?, ?, ?, ?)",
+                (me["id"], receiver_id, text, now_tw_str(), time.time()),
+            )
+            return jsonify({"ok": True})
+        peer_id = int(request.args.get("peer_id") or 0)
+        rows = conn.execute(
+            """
+            SELECT m.id, m.sender_id, m.receiver_id, m.text, m.time_str,
+                   u.display_name AS sender_name, u.avatar_emoji AS sender_avatar
+            FROM messages m JOIN users u ON u.id = m.sender_id
+            WHERE (m.sender_id = ? AND m.receiver_id = ?) OR (m.sender_id = ? AND m.receiver_id = ?)
+            ORDER BY m.id ASC LIMIT 100
+            """,
+            (me["id"], peer_id, peer_id, me["id"]),
+        ).fetchall()
+        return jsonify({"messages": [dict(r) for r in rows]})
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)
